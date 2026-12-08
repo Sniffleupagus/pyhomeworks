@@ -42,6 +42,14 @@ def _p_ledstate(arg: str) -> list[int]:
     return [int(num) for num in arg]
 
 
+def _p_scene(arg: str) -> str:
+    return arg
+
+
+def _p_status(arg: str) -> str:
+    return arg
+
+
 def _norm(x: str) -> tuple[str, Callable[[str], str], Callable[[str], int]]:
     return (x, _p_address, _p_button)
 
@@ -55,8 +63,9 @@ HW_KEYPAD_ENABLE_CHANGED = "keypad_enable_changed"
 HW_KEYPAD_LED_CHANGED = "keypad_led_changed"
 HW_LIGHT_CHANGED = "light_changed"
 HW_LOGIN_INCORRECT = "login_incorrect"
+HW_SCENE_CHANGED = "scene_changed"
 
-ACTIONS: dict[str, tuple[str, Callable[[str], str], Callable[[str], Any]]] = {
+ACTIONS: dict[str, tuple] = {
     "KBP": _norm(HW_BUTTON_PRESSED),
     "KBR": _norm(HW_BUTTON_RELEASED),
     "KBH": _norm(HW_BUTTON_HOLD),
@@ -72,6 +81,7 @@ ACTIONS: dict[str, tuple[str, Callable[[str], str], Callable[[str], Any]]] = {
     "KLS": (HW_KEYPAD_LED_CHANGED, _p_address, _p_ledstate),
     "DL": (HW_LIGHT_CHANGED, _p_address, _p_level),
     "KES": (HW_KEYPAD_ENABLE_CHANGED, _p_address, _p_enabled),
+    "SVS": (HW_SCENE_CHANGED, _p_address, _p_scene, _p_status),
 }
 
 IGNORED = {
@@ -207,6 +217,52 @@ class Homeworks(Thread):
     def request_dimmer_level(self, addr: str) -> None:
         """Request the controller to return brightness."""
         self._send(f"RDL, {addr}")
+
+    def select_sivoia_scene(
+        self, addr: str, scene: str, delay: int = 0
+    ) -> None:
+        """Select a Sivoia scene command.
+
+        scene: 1/2/3 (presets), R/L/C/o/S (raise/lower/close/open/stop)
+        delay: delay in seconds before activating (0 = immediate)
+        """
+        self._send(f"SVSS, {addr}, {scene}, {delay}")
+
+    def request_sivoia_scene(self, addr: str) -> None:
+        """Request the current Sivoia scene status. Response is an SVS message."""
+        self._send(f"RSVS, {addr}")
+
+    def cco_pulse(self, addr: str, relay: int, pulse_time: int) -> None:
+        """Pulse a CCO relay.
+
+        relay: 1-8
+        pulse_time: duration in 0.5-second increments (1-245)
+        """
+        self._send(f"CCOPULSE, {addr}, {relay}, {pulse_time}")
+
+    def cco_close(self, addr: str, relay: int) -> None:
+        """Close (latch) a CCO relay."""
+        self._send(f"CCOCLOSE, {addr}, {relay}")
+
+    def cco_open(self, addr: str, relay: int) -> None:
+        """Open (unlatch) a CCO relay."""
+        self._send(f"CCOOPEN, {addr}, {relay}")
+
+    def vacation_record(self) -> None:
+        """Begin recording vacation mode data."""
+        self._send("VMR")
+
+    def vacation_playback(self) -> None:
+        """Begin playback of vacation mode data."""
+        self._send("VMP")
+
+    def vacation_disable(self) -> None:
+        """Stop vacation mode recording or playback."""
+        self._send("VMD")
+
+    def vacation_state(self) -> None:
+        """Query the current vacation mode state."""
+        self._send("VMS")
 
     def run(self) -> None:
         """Read and dispatch messages from the controller."""
